@@ -162,6 +162,13 @@ class ucp_resend
 
 			$coppa = ($row['group_name'] == 'REGISTERED_COPPA' && $row['group_type'] == GROUP_SPECIAL) ? true : false;
 
+			// Do not resend activation email if expiration update was not successful
+			if (!$this->update_activation_expiration($user_row['user_id']))
+			{
+				$this->output_resend_message();
+				return;
+			}
+
 			include_once($this->phpbb_root_path . 'includes/functions_messenger.' . $this->php_ext);
 			$messenger = new messenger(false);
 
@@ -218,8 +225,6 @@ class ucp_resend
 				$this->db->sql_freeresult($result);
 			}
 
-			$this->update_activation_expiration($user_row['user_id']);
-
 			meta_refresh(3, append_sid("{$this->phpbb_root_path}index.$this->php_ext"));
 
 			$this->output_resend_message();
@@ -241,9 +246,9 @@ class ucp_resend
 	 *
 	 * @param int $user_id User ID to update the activation expiration for
 	 *
-	 * @return void
+	 * @return bool True if expiration time was updated, false if not
 	 */
-	protected function update_activation_expiration(int $user_id): void
+	protected function update_activation_expiration(int $user_id): bool
 	{
 		$sql_ary = [
 			'user_actkey_expiration'	=> $this->user::get_token_expiration(),
@@ -251,8 +256,11 @@ class ucp_resend
 
 		$sql = 'UPDATE ' . USERS_TABLE . '
 			SET ' . $this->db->sql_build_array('UPDATE', $sql_ary) . '
-			WHERE user_id = ' . (int) $user_id;
+			WHERE user_id = ' . (int) $user_id . '
+				AND user_actkey_expiration < ' . time();
 		$this->db->sql_query($sql);
+
+		return (bool) $this->db->sql_affectedrows();
 	}
 
 	/**

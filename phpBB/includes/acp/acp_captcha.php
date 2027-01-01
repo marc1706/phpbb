@@ -80,7 +80,7 @@ class acp_captcha
 				'max_login_attempts'	=> array(
 					'tpl'		=> 'MAX_LOGIN_ATTEMPTS',
 					'default'	=> 0,
-					'validate'	=> 'int:0:99999',
+					'validate'	=> 'int:0:' . LOGIN_ATTEMPTS_MAX,
 					'lang'		=> 'MAX_LOGIN_ATTEMPTS',
 				),
 			);

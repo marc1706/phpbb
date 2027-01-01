@@ -293,7 +293,7 @@ class phpbb_functional_user_password_reset_test extends phpbb_functional_test_ca
 		// Act key and expiration should be updated
 		$this->get_user_data(self::TEST_USER);
 		$this->assertNotEmpty($this->user_data['user_actkey']);
-		$this->assertGreaterThan($this->user_data['user_actkey_expiration'], $previous_expiration + 600);
+		$this->assertGreaterThan(time(), $this->user_data['user_actkey_expiration']);
 
 		// Requesting again should not work as actkey is still valid
 		$crawler = self::request('GET', 'ucp.php?mode=resend_act');

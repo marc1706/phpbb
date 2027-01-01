@@ -46,6 +46,20 @@ class report_handler_pm extends report_handler
 			throw new empty_report_exception();
 		}
 
+		$this->db->sql_transaction('begin');
+
+		// Mark as reported before creating the report to prevent duplicate reports
+		$sql = 'UPDATE ' . PRIVMSGS_TABLE . '
+			SET message_reported = 1
+			WHERE msg_id = ' . $id . '
+				AND message_reported = 0';
+		$this->db->sql_query($sql);
+		if (!$this->db->sql_affectedrows())
+		{
+			$this->db->sql_transaction('rollback');
+			throw new already_reported_exception();
+		}
+
 		$report_data = array(
 			'reason_id'							=> $reason_id,
 			'post_id'							=> 0,
@@ -62,11 +76,6 @@ class report_handler_pm extends report_handler
 
 		$report_id = $this->create_report($report_data);
 
-		$sql = 'UPDATE ' . PRIVMSGS_TABLE . '
-			SET message_reported = 1
-			WHERE msg_id = ' . $id;
-		$this->db->sql_query($sql);
-
 		$sql_ary = array(
 			'msg_id'		=> $id,
 			'user_id'		=> ANONYMOUS,
@@ -82,6 +91,8 @@ class report_handler_pm extends report_handler
 
 		$sql = 'INSERT INTO ' . PRIVMSGS_TO_TABLE . ' ' . $this->db->sql_build_array('INSERT', $sql_ary);
 		$this->db->sql_query($sql);
+
+		$this->db->sql_transaction('commit');
 
 		$this->notifications->add_notifications('notification.type.report_pm', array_merge($this->report_data, $row, array(
 			'report_text'	=> $report_text,

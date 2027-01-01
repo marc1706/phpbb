@@ -141,10 +141,18 @@ abstract class form
 
 		if (!count($this->errors))
 		{
+			// Update user email time before sending the email
+			$current_time = time();
 			$sql = 'UPDATE ' . USERS_TABLE . '
-				SET user_emailtime = ' . time() . '
-				WHERE user_id = ' . $this->user->data['user_id'];
+				SET user_emailtime = ' . (int) $current_time . '
+				WHERE user_id = ' . (int) $this->user->data['user_id'] . '
+					AND user_emailtime <= ' . (int) ($current_time - (int) $this->config['flood_interval']);
 			$this->db->sql_query($sql);
+			if (!$this->db->sql_affectedrows())
+			{
+				$this->errors[] = $this->user->lang('FLOOD_EMAIL_LIMIT');
+				return;
+			}
 
 			if ($this->cc_sender && $this->user->data['is_registered'])
 			{

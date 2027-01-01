@@ -1494,6 +1494,21 @@ if ($submit || $preview || $refresh)
 		}
 	}
 
+	// Update user last post time before storing the post
+	if (!count($error) && $submit && $mode != 'edit' && $user->data['is_registered'] && $config['flood_interval'] && !$ignore_flood)
+	{
+		$sql = 'UPDATE ' . USERS_TABLE . '
+			SET user_lastpost_time = ' . (int) $current_time . '
+			WHERE user_id = ' . (int) $user->data['user_id'] . '
+				AND user_lastpost_time <= ' . (int) ($current_time - $config['flood_interval']);
+		$db->sql_query($sql);
+
+		if (!$db->sql_affectedrows())
+		{
+			$error[] = $language->lang('FLOOD_ERROR');
+		}
+	}
+
 	// Store message, sync counters
 	if (!count($error) && $submit)
 	{

@@ -13,6 +13,18 @@
 
 class phpbb_auth_provider_db_test extends phpbb_database_test_case
 {
+	/** @var \phpbb\db\driver\driver_interface */
+	protected $db;
+
+	/** @var \phpbb\auth\provider\db */
+	protected $provider;
+
+	/** @var int Number of passwords that were checked */
+	protected $password_checks = 0;
+
+	/** @var int Number of logins to start while a password is being checked */
+	protected $overlapping_logins = 0;
+
 	public function getDataSet()
 	{
 		return $this->createXMLDataSet(__DIR__ . '/fixtures/user.xml');
@@ -87,5 +99,216 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 		// Check if convert works
 		$login_return = $provider->login('foobar2', 'example');
 		$this->assertStringStartsWith('$2y$10$', $login_return['user_row']['user_password']);
+	}
+
+	/**
+	 * Set up provider for testing login limits, only "correct" is accepted as password
+	 *
+	 * @param array $config_data Config values to override, limits are disabled by default
+	 * @param bool $captcha_solved Whether the CAPTCHA should be treated as solved
+	 */
+	protected function setup_limit_provider(array $config_data, bool $captcha_solved = false): void
+	{
+		global $phpbb_root_path, $phpEx;
+
+		$this->db = $this->new_dbal();
+
+		// Table is not part of the fixture, remove attempts of previous tests
+		$this->db->sql_query('DELETE FROM ' . LOGIN_ATTEMPT_TABLE);
+
+		$config = new \phpbb\config\config(array_merge([
+			'captcha_plugin'				=> 'core.captcha.plugins.nogd',
+			'ip_login_limit_max'			=> 0,
+			'ip_login_limit_time'			=> 21600,
+			'ip_login_limit_use_forwarded'	=> 0,
+			'max_login_attempts'			=> 0,
+		], $config_data));
+
+		$lang_loader = new \phpbb\language\language_file_loader($phpbb_root_path, $phpEx);
+		$user = new \phpbb\user(new \phpbb\language\language($lang_loader), '\phpbb\datetime');
+		$user->ip = '127.0.0.1';
+		$user->browser = 'phpBB tests';
+		$user->forwarded_for = '';
+
+		$captcha = $this->createMock('\phpbb\captcha\plugins\nogd');
+		$captcha->method('validate')
+			->willReturn($captcha_solved ? false : 'CONFIRM_CODE_WRONG');
+		$captcha->method('get_login_error_attempts')
+			->willReturn('LOGIN_ERROR_ATTEMPTS');
+
+		$captcha_factory = $this->createMock('\phpbb\captcha\factory');
+		$captcha_factory->method('get_instance')
+			->willReturn($captcha);
+
+		// Logins started during the password check simulate requests processed in parallel
+		$passwords_manager = $this->createMock('\phpbb\passwords\manager');
+		$passwords_manager->method('check')
+			->willReturnCallback(function ($password) {
+				$this->password_checks++;
+
+				if ($this->overlapping_logins > 0)
+				{
+					$this->overlapping_logins--;
+					$this->provider->login('foobar', 'wrong');
+				}
+
+				return $password === 'correct';
+			});
+
+		$request = $this->createMock('\phpbb\request\request');
+
+		$this->provider = new \phpbb\auth\provider\db($captcha_factory, $config, $this->db, $passwords_manager, $request, $user, $phpbb_root_path, $phpEx);
+	}
+
+	/**
+	 * Login multiple times with wrong password
+	 *
+	 * @param string $username Username
+	 * @param int $count Number of logins
+	 *
+	 * @return array Login status of each login
+	 */
+	protected function login_wrong_password(string $username, int $count): array
+	{
+		$status = [];
+		for ($i = 0; $i < $count; $i++)
+		{
+			$status[] = $this->provider->login($username, 'wrong')['status'];
+		}
+
+		return $status;
+	}
+
+	protected function assert_user_login_attempts(int $expected): void
+	{
+		$sql = 'SELECT user_login_attempts
+			FROM ' . USERS_TABLE . '
+			WHERE user_id = 1';
+		$result = $this->db->sql_query($sql);
+		$user_login_attempts = (int) $this->db->sql_fetchfield('user_login_attempts');
+		$this->db->sql_freeresult($result);
+
+		$this->assertSame($expected, $user_login_attempts);
+	}
+
+	public function data_login_limit(): array
+	{
+		return [
+			'user limit' => [
+				['max_login_attempts' => 3],
+				'foobar',
+				[LOGIN_ERROR_PASSWORD, LOGIN_ERROR_PASSWORD, LOGIN_ERROR_PASSWORD, LOGIN_ERROR_ATTEMPTS, LOGIN_ERROR_ATTEMPTS],
+				3,
+				3,
+			],
+			'user limit with unknown user' => [
+				['max_login_attempts' => 1],
+				'unknown',
+				[LOGIN_ERROR_USERNAME, LOGIN_ERROR_USERNAME, LOGIN_ERROR_USERNAME],
+				0,
+				0,
+			],
+			'ip limit' => [
+				['ip_login_limit_max' => 3],
+				'foobar',
+				[LOGIN_ERROR_PASSWORD, LOGIN_ERROR_PASSWORD, LOGIN_ERROR_PASSWORD, LOGIN_ERROR_ATTEMPTS, LOGIN_ERROR_ATTEMPTS],
+				3,
+				3,
+			],
+			'ip limit with unknown user' => [
+				['ip_login_limit_max' => 3],
+				'unknown',
+				[LOGIN_ERROR_USERNAME, LOGIN_ERROR_USERNAME, LOGIN_ERROR_USERNAME, LOGIN_ERROR_ATTEMPTS, LOGIN_ERROR_ATTEMPTS],
+				0,
+				0,
+			],
+			'ip limit reached before user limit' => [
+				['ip_login_limit_max' => 1, 'max_login_attempts' => 3],
+				'foobar',
+				[LOGIN_ERROR_PASSWORD, LOGIN_ERROR_ATTEMPTS, LOGIN_ERROR_ATTEMPTS],
+				1,
+				1,
+			],
+			'limits disabled' => [
+				[],
+				'foobar',
+				[LOGIN_ERROR_PASSWORD, LOGIN_ERROR_PASSWORD, LOGIN_ERROR_PASSWORD, LOGIN_ERROR_PASSWORD, LOGIN_ERROR_PASSWORD],
+				5,
+				5,
+			],
+		];
+	}
+
+	/**
+	 * @dataProvider data_login_limit
+	 */
+	public function test_login_limit(array $config_data, string $username, array $expected_status, int $expected_checks, int $expected_attempts)
+	{
+		$this->setup_limit_provider($config_data);
+
+		$this->assertSame($expected_status, $this->login_wrong_password($username, count($expected_status)));
+		$this->assertSame($expected_checks, $this->password_checks);
+		$this->assert_user_login_attempts($expected_attempts);
+	}
+
+	public function data_login_limit_overlapping(): array
+	{
+		return [
+			'user limit'	=> [['max_login_attempts' => 3]],
+			'ip limit'		=> [['ip_login_limit_max' => 3]],
+		];
+	}
+
+	/**
+	 * @dataProvider data_login_limit_overlapping
+	 */
+	public function test_login_limit_overlapping(array $config_data)
+	{
+		$this->setup_limit_provider($config_data);
+		$this->overlapping_logins = 10;
+
+		$this->provider->login('foobar', 'wrong');
+
+		$this->assertSame(3, $this->password_checks);
+		$this->assert_user_login_attempts(3);
+	}
+
+	public function test_login_limit_above_maximum()
+	{
+		$this->setup_limit_provider(['max_login_attempts' => LOGIN_ATTEMPTS_MAX + 1]);
+
+		$status = $this->login_wrong_password('foobar', LOGIN_ATTEMPTS_MAX + 1);
+
+		$this->assertSame(LOGIN_ERROR_PASSWORD, $status[LOGIN_ATTEMPTS_MAX - 1]);
+		$this->assertSame(LOGIN_ERROR_ATTEMPTS, $status[LOGIN_ATTEMPTS_MAX]);
+		$this->assertSame(LOGIN_ATTEMPTS_MAX, $this->password_checks);
+		$this->assert_user_login_attempts(LOGIN_ATTEMPTS_MAX);
+	}
+
+	public function test_login_limit_captcha_solved()
+	{
+		$this->setup_limit_provider(['max_login_attempts' => 3], true);
+
+		// Every attempt is counted exactly once, also when the limit was reached
+		$this->login_wrong_password('foobar', 5);
+		$this->assertSame(5, $this->password_checks);
+		$this->assert_user_login_attempts(5);
+
+		$this->assertSame(LOGIN_SUCCESS, $this->provider->login('foobar', 'correct')['status']);
+		$this->assert_user_login_attempts(0);
+	}
+
+	public function test_login_success_resets_attempts()
+	{
+		$this->setup_limit_provider(['max_login_attempts' => 3]);
+
+		$this->assertSame(LOGIN_SUCCESS, $this->provider->login('foobar', 'correct')['status']);
+		$this->assert_user_login_attempts(0);
+
+		$this->login_wrong_password('foobar', 2);
+		$this->assert_user_login_attempts(2);
+
+		$this->assertSame(LOGIN_SUCCESS, $this->provider->login('foobar', 'correct')['status']);
+		$this->assert_user_login_attempts(0);
 	}
 }

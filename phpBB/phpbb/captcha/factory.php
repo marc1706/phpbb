@@ -85,4 +85,24 @@ class factory
 
 		return $captchas;
 	}
+
+	/**
+	 * Consume solved CAPTCHA, falls back to reset for plugins without consume support
+	 *
+	 * @param object $captcha Captcha plugin instance
+	 *
+	 * @return bool True if captcha was consumed, false if it was already used
+	 */
+	public function consume($captcha): bool
+	{
+		if (method_exists($captcha, 'consume'))
+		{
+			return $captcha->consume();
+		}
+
+		// Plugin can't tell whether the captcha was already used, keep previous behaviour
+		$captcha->reset();
+
+		return true;
+	}
 }

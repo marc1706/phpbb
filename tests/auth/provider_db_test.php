@@ -139,6 +139,8 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 		$captcha_factory = $this->createMock('\phpbb\captcha\factory');
 		$captcha_factory->method('get_instance')
 			->willReturn($captcha);
+		$captcha_factory->method('consume')
+			->willReturn(true);
 
 		// Logins started during the password check simulate requests processed in parallel
 		$passwords_manager = $this->createMock('\phpbb\passwords\manager');

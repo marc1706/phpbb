@@ -209,7 +209,7 @@ class db extends base
 		{
 			$captcha->init(CONFIRM_LOGIN);
 			$vc_response = $captcha->validate($row);
-			if ($vc_response)
+			if ($vc_response || !$this->captcha_factory->consume($captcha))
 			{
 				return array(
 					'status'		=> LOGIN_ERROR_ATTEMPTS,
@@ -217,11 +217,6 @@ class db extends base
 					'user_row'		=> $row,
 				);
 			}
-			else
-			{
-				$captcha->reset();
-			}
-
 		}
 
 		// Check password ...

@@ -320,12 +320,12 @@ class report
 		{
 			$error[] = $visual_confirmation_response;
 		}
-
-		if (count($error) === 0)
+		else if (!$this->captcha_factory->consume($captcha))
 		{
-			$captcha->reset();
+			$error[] = $this->language->lang('CONFIRM_CODE_WRONG');
 		}
-		else if ($captcha->is_solved() !== false)
+
+		if (count($error) && $captcha->is_solved() !== false)
 		{
 			$captcha_hidden_fields = build_hidden_fields($captcha->get_hidden_fields());
 		}

@@ -87,6 +87,13 @@ interface plugin_interface
 	public function reset(): void;
 
 	/**
+	 * Consume solved CAPTCHA, each CAPTCHA can only be consumed once
+	 *
+	 * @return bool True if captcha was consumed, false if it was already used
+	 */
+	public function consume(): bool;
+
+	/**
 	 * Get attempt count for this captcha and user
 	 *
 	 * @return int Number of attempts

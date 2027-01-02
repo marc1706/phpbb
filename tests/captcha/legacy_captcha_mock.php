@@ -28,3 +28,8 @@ interface phpbb_captcha_legacy_captcha_mock
 	public function garbage_collect($type);
 	public function acp_page($id, $module);
 }
+
+interface phpbb_captcha_legacy_captcha_consume_mock extends phpbb_captcha_legacy_captcha_mock
+{
+	public function consume(): bool;
+}

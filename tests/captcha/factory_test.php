@@ -11,6 +11,10 @@
  *
  */
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
+require_once __DIR__ . '/legacy_captcha_mock.php';
+
 class phpbb_captcha_factory_test extends phpbb_test_case
 {
 	/** @var \phpbb\captcha\factory */
@@ -24,7 +28,7 @@ class phpbb_captcha_factory_test extends phpbb_test_case
 		$this->factory = new \phpbb\captcha\factory($container, new \phpbb\di\service_collection($container));
 	}
 
-	public function data_consume(): array
+	public static function data_consume(): array
 	{
 		return [
 			[true],
@@ -32,12 +36,10 @@ class phpbb_captcha_factory_test extends phpbb_test_case
 		];
 	}
 
-	/**
-	 * @dataProvider data_consume
-	 */
+	#[DataProvider('data_consume')]
 	public function test_consume(bool $consumed)
 	{
-		$captcha = $this->createMock('\phpbb\captcha\plugins\nogd');
+		$captcha = $this->createMock(\phpbb\captcha\plugins\turnstile::class);
 		$captcha->expects($this->once())
 			->method('consume')
 			->willReturn($consumed);
@@ -49,9 +51,7 @@ class phpbb_captcha_factory_test extends phpbb_test_case
 
 	public function test_consume_not_supported()
 	{
-		$captcha = $this->getMockBuilder(\stdClass::class)
-			->setMethods(['reset'])
-			->getMock();
+		$captcha = $this->createMock(phpbb_captcha_legacy_captcha_mock::class);
 		$captcha->expects($this->once())
 			->method('reset');
 

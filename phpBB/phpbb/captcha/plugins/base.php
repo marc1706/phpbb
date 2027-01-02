@@ -123,6 +123,25 @@ abstract class base implements plugin_interface
 	/**
 	 * {@inheritDoc}
 	 */
+	public function consume(): bool
+	{
+		$sql = 'DELETE FROM ' . CONFIRM_TABLE . "
+			WHERE confirm_id = '" . $this->db->sql_escape($this->confirm_id) . "'
+				AND session_id = '" . $this->db->sql_escape($this->user->session_id) . "'
+				AND confirm_type = " . $this->type->value;
+		$this->db->sql_query($sql);
+		$consumed = $this->db->sql_affectedrows() > 0;
+
+		// Clean up and leave the class usable
+		$this->reset();
+		$this->solved = false;
+
+		return $consumed;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
 	public function get_attempt_count(): int
 	{
 		return $this->attempts;

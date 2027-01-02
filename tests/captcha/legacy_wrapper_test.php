@@ -163,6 +163,28 @@ class phpbb_captcha_legacy_wrapper_test extends phpbb_test_case
 		$this->legacy_wrapper->reset();
 	}
 
+	public function test_consume_with_method_exists(): void
+	{
+		// Simulate consume method exists in the legacy captcha, second call is for an already used captcha
+		$this->legacy_captcha = $this->createMock(phpbb_captcha_legacy_captcha_consume_mock::class);
+		$this->legacy_wrapper = new legacy_wrapper($this->legacy_captcha);
+		$this->legacy_captcha->expects($this->exactly(2))->method('consume')->willReturnOnConsecutiveCalls(true, false);
+		$this->legacy_captcha->expects($this->never())->method('reset');
+
+		$this->assertTrue($this->legacy_wrapper->consume());
+		$this->assertFalse($this->legacy_wrapper->consume());
+	}
+
+	public function test_consume_without_method_exists(): void
+	{
+		// Simulate consume method does not exist in the legacy captcha, should fall back to reset
+		$this->legacy_captcha = $this->createMock(phpbb_captcha_legacy_captcha_mock::class);
+		$this->legacy_wrapper = new legacy_wrapper($this->legacy_captcha);
+		$this->legacy_captcha->expects($this->once())->method('reset');
+
+		$this->assertTrue($this->legacy_wrapper->consume());
+	}
+
 	public function test_get_attempt_count_with_method_exists(): void
 	{
 		// Simulate get_attempt_count method exists in the legacy captcha

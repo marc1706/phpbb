@@ -160,6 +160,22 @@ class legacy_wrapper implements plugin_interface
 	/**
 	 * {@inheritDoc}
 	 */
+	public function consume(): bool
+	{
+		if (method_exists($this->legacy_captcha, 'consume'))
+		{
+			return $this->legacy_captcha->consume();
+		}
+
+		// Plugin can't tell whether the captcha was already used, keep previous behaviour
+		$this->reset();
+
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
 	public function get_attempt_count(): int
 	{
 		if (method_exists($this->legacy_captcha, 'get_attempt_count'))

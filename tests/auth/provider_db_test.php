@@ -1,4 +1,7 @@
 <?php
+
+use PHPUnit\Framework\Attributes\DataProvider;
+
 /**
 *
 * This file is part of the phpBB Forum Software package.
@@ -116,7 +119,7 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 		$this->db->sql_query('DELETE FROM ' . LOGIN_ATTEMPT_TABLE);
 
 		$config = new \phpbb\config\config(array_merge([
-			'captcha_plugin'				=> 'core.captcha.plugins.nogd',
+			'captcha_plugin'				=> 'core.captcha.plugins.incomplete',
 			'ip_login_limit_max'			=> 0,
 			'ip_login_limit_time'			=> 21600,
 			'ip_login_limit_use_forwarded'	=> 0,
@@ -129,10 +132,10 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 		$user->browser = 'phpBB tests';
 		$user->forwarded_for = '';
 
-		$captcha = $this->createMock('\phpbb\captcha\plugins\nogd');
+		$captcha = $this->createMock('\phpbb\captcha\plugins\incomplete');
 		$captcha->method('validate')
-			->willReturn($captcha_solved ? false : 'CONFIRM_CODE_WRONG');
-		$captcha->method('get_login_error_attempts')
+			->willReturn($captcha_solved);
+		$captcha->method('get_error')
 			->willReturn('LOGIN_ERROR_ATTEMPTS');
 
 		$captcha_factory = $this->createMock('\phpbb\captcha\factory');
@@ -158,7 +161,7 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 
 		$request = $this->createMock('\phpbb\request\request');
 
-		$this->provider = new \phpbb\auth\provider\db($captcha_factory, $config, $this->db, $passwords_manager, $request, $user, $phpbb_root_path, $phpEx);
+		$this->provider = new \phpbb\auth\provider\db($captcha_factory, $config, $this->db, $passwords_manager, $user);
 	}
 
 	/**
@@ -192,7 +195,7 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 		$this->assertSame($expected, $user_login_attempts);
 	}
 
-	public function data_login_limit(): array
+	public static function data_login_limit(): array
 	{
 		return [
 			'user limit' => [
@@ -240,9 +243,7 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 		];
 	}
 
-	/**
-	 * @dataProvider data_login_limit
-	 */
+	#[DataProvider('data_login_limit')]
 	public function test_login_limit(array $config_data, string $username, array $expected_status, int $expected_checks, int $expected_attempts)
 	{
 		$this->setup_limit_provider($config_data);
@@ -252,7 +253,7 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 		$this->assert_user_login_attempts($expected_attempts);
 	}
 
-	public function data_login_limit_overlapping(): array
+	public static function data_login_limit_overlapping(): array
 	{
 		return [
 			'user limit'	=> [['max_login_attempts' => 3]],
@@ -260,9 +261,7 @@ class phpbb_auth_provider_db_test extends phpbb_database_test_case
 		];
 	}
 
-	/**
-	 * @dataProvider data_login_limit_overlapping
-	 */
+	#[DataProvider('data_login_limit_overlapping')]
 	public function test_login_limit_overlapping(array $config_data)
 	{
 		$this->setup_limit_provider($config_data);

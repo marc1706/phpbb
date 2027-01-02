@@ -351,6 +351,16 @@ class ucp_register
 			$vars = array('submit', 'data', 'cp_data', 'error');
 			extract($phpbb_dispatcher->trigger_event('core.ucp_register_data_after', compact($vars)));
 
+			if (!count($error) && $config['enable_confirm'] && isset($captcha))
+			{
+				/** @var \phpbb\captcha\factory $captcha_factory */
+				$captcha_factory = $phpbb_container->get('captcha.factory');
+				if (!$captcha_factory->consume($captcha))
+				{
+					$error[] = $user->lang('CONFIRM_CODE_WRONG');
+				}
+			}
+
 			if (!count($error))
 			{
 				$server_url = generate_board_url();
@@ -438,12 +448,6 @@ class ucp_register
 				if ((bool) $user_id === false)
 				{
 					trigger_error('NO_USER', E_USER_ERROR);
-				}
-
-				// Okay, captcha, your job is done.
-				if ($config['enable_confirm'])
-				{
-					$captcha->reset();
 				}
 
 				// Perform account linking if necessary. This has to happen before the user is logged in

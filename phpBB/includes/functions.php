@@ -2465,7 +2465,6 @@ function login_box($redirect = '', $l_explain = '', $l_success = '', $admin = fa
 
 				$captcha = $phpbb_container->get('captcha.factory')->get_instance($config['captcha_plugin']);
 				$captcha->init(\phpbb\captcha\plugins\confirm_type::LOGIN);
-				// $captcha->reset();
 
 				$template->assign_vars(array(
 					'CAPTCHA_TEMPLATE'			=> $captcha->get_template(),

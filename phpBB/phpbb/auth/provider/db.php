@@ -103,6 +103,20 @@ class db extends base
 		if (($this->user->ip && !$this->config['ip_login_limit_use_forwarded']) ||
 			($this->user->forwarded_for && $this->config['ip_login_limit_use_forwarded']))
 		{
+			// First insert current attempt
+			$attempt_data = array(
+				'attempt_ip'			=> $this->user->ip,
+				'attempt_browser'		=> trim(substr($this->user->browser, 0, 149)),
+				'attempt_forwarded_for'	=> $this->user->forwarded_for,
+				'attempt_time'			=> time(),
+				'user_id'				=> ($row) ? (int) $row['user_id'] : 0,
+				'username'				=> $username,
+				'username_clean'		=> $username_clean,
+			);
+			$sql = 'INSERT INTO ' . LOGIN_ATTEMPT_TABLE . $this->db->sql_build_array('INSERT', $attempt_data);
+			$this->db->sql_query($sql);
+
+			// Then retrieve current count
 			$sql = 'SELECT COUNT(*) AS attempts
 				FROM ' . LOGIN_ATTEMPT_TABLE . '
 				WHERE attempt_time > ' . (time() - (int) $this->config['ip_login_limit_time']);
@@ -118,18 +132,6 @@ class db extends base
 			$result = $this->db->sql_query($sql);
 			$attempts = (int) $this->db->sql_fetchfield('attempts');
 			$this->db->sql_freeresult($result);
-
-			$attempt_data = array(
-				'attempt_ip'			=> $this->user->ip,
-				'attempt_browser'		=> trim(substr($this->user->browser, 0, 149)),
-				'attempt_forwarded_for'	=> $this->user->forwarded_for,
-				'attempt_time'			=> time(),
-				'user_id'				=> ($row) ? (int) $row['user_id'] : 0,
-				'username'				=> $username,
-				'username_clean'		=> $username_clean,
-			);
-			$sql = 'INSERT INTO ' . LOGIN_ATTEMPT_TABLE . $this->db->sql_build_array('INSERT', $attempt_data);
-			$this->db->sql_query($sql);
 		}
 		else
 		{
@@ -138,10 +140,23 @@ class db extends base
 
 		$login_error_attempts = 'LOGIN_ERROR_ATTEMPTS';
 
-		$user_login_attempts	= (is_array($row) && $this->config['max_login_attempts'] && $row['user_login_attempts'] >= $this->config['max_login_attempts']);
-		$ip_login_attempts		= ($this->config['ip_login_limit_max'] && $attempts >= $this->config['ip_login_limit_max']);
+		$ip_login_attempts_exceeded = ($this->config['ip_login_limit_max'] && $attempts > $this->config['ip_login_limit_max']);
+		$max_user_login_attempts = min((int) $this->config['max_login_attempts'], LOGIN_ATTEMPTS_MAX);
 
-		$show_captcha = $user_login_attempts || $ip_login_attempts;
+		// Count attempts before checking password
+		$attempt_counted = false;
+		if ($row && $max_user_login_attempts && !$ip_login_attempts_exceeded)
+		{
+			$sql = 'UPDATE ' . USERS_TABLE . '
+				SET user_login_attempts = user_login_attempts + 1
+				WHERE user_id = ' . (int) $row['user_id'] . '
+					AND user_login_attempts < ' . $max_user_login_attempts;
+			$this->db->sql_query($sql);
+			$attempt_counted = $this->db->sql_affectedrows() > 0;
+		}
+
+		$user_login_attempts_exceeded = $row && $max_user_login_attempts && !$attempt_counted;
+		$show_captcha = $user_login_attempts_exceeded || $ip_login_attempts_exceeded;
 
 		if ($show_captcha)
 		{
@@ -156,7 +171,7 @@ class db extends base
 
 		if (!$row)
 		{
-			if ($this->config['ip_login_limit_max'] && $attempts >= $this->config['ip_login_limit_max'])
+			if ($ip_login_attempts_exceeded)
 			{
 				return array(
 					'status'		=> LOGIN_ERROR_ATTEMPTS,
@@ -177,7 +192,7 @@ class db extends base
 		if ($show_captcha)
 		{
 			$captcha->init(\phpbb\captcha\plugins\confirm_type::LOGIN);
-			if ($captcha->validate() !== true)
+			if ($captcha->validate() !== true || !$this->captcha_factory->consume($captcha))
 			{
 				return array(
 					'status'		=> LOGIN_ERROR_ATTEMPTS,
@@ -185,11 +200,6 @@ class db extends base
 					'user_row'		=> $row,
 				);
 			}
-			else
-			{
-				$captcha->reset();
-			}
-
 		}
 
 		// Check password ...
@@ -213,14 +223,11 @@ class db extends base
 				WHERE user_id = ' . $row['user_id'];
 			$this->db->sql_query($sql);
 
-			if ($row['user_login_attempts'] != 0)
-			{
-				// Successful, reset login attempts (the user passed all stages)
-				$sql = 'UPDATE ' . USERS_TABLE . '
-					SET user_login_attempts = 0
-					WHERE user_id = ' . $row['user_id'];
-				$this->db->sql_query($sql);
-			}
+			// Successful, reset login attempts (the user passed all stages)
+			$sql = 'UPDATE ' . USERS_TABLE . '
+				SET user_login_attempts = 0
+				WHERE user_id = ' . (int) $row['user_id'];
+			$this->db->sql_query($sql);
 
 			// User inactive...
 			if ($row['user_type'] == USER_INACTIVE || $row['user_type'] == USER_IGNORE)
@@ -240,12 +247,15 @@ class db extends base
 			);
 		}
 
-		// Password incorrect - increase login attempts
-		$sql = 'UPDATE ' . USERS_TABLE . '
-			SET user_login_attempts = user_login_attempts + 1
-			WHERE user_id = ' . (int) $row['user_id'] . '
-				AND user_login_attempts < ' . LOGIN_ATTEMPTS_MAX;
-		$this->db->sql_query($sql);
+		// Password incorrect - increase login attempts unless it was counted already
+		if (!$attempt_counted)
+		{
+			$sql = 'UPDATE ' . USERS_TABLE . '
+				SET user_login_attempts = user_login_attempts + 1
+				WHERE user_id = ' . (int) $row['user_id'] . '
+					AND user_login_attempts < ' . LOGIN_ATTEMPTS_MAX;
+			$this->db->sql_query($sql);
+		}
 
 		// Give status about wrong password...
 		return array(

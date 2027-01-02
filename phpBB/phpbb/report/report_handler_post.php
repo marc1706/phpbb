@@ -52,6 +52,20 @@ class report_handler_post extends report_handler
 			throw new empty_report_exception();
 		}
 
+		$this->db->sql_transaction('begin');
+
+		// Mark as reported before creating the report to prevent duplicate reports
+		$sql = 'UPDATE ' . POSTS_TABLE . '
+			SET post_reported = 1
+			WHERE post_id = ' . $id . '
+				AND post_reported = 0';
+		$this->db->sql_query($sql);
+		if (!$this->db->sql_affectedrows())
+		{
+			$this->db->sql_transaction('rollback');
+			throw new already_reported_exception();
+		}
+
 		$report_data = array(
 			'reason_id'							=> $reason_id,
 			'post_id'							=> $id,
@@ -68,11 +82,6 @@ class report_handler_post extends report_handler
 
 		$report_id = $this->create_report($report_data);
 
-		$sql = 'UPDATE ' . POSTS_TABLE . '
-			SET post_reported = 1
-			WHERE post_id = ' . $id;
-		$this->db->sql_query($sql);
-
 		if (!$this->report_data['topic_reported'])
 		{
 			$sql = 'UPDATE ' . TOPICS_TABLE . '
@@ -81,6 +90,8 @@ class report_handler_post extends report_handler
 					OR topic_moved_id = ' . $this->report_data['topic_id'];
 			$this->db->sql_query($sql);
 		}
+
+		$this->db->sql_transaction('commit');
 
 		$this->notifications->add_notifications('notification.type.report_post', array_merge($this->report_data, $row, $this->forum_data, array(
 			'report_text'	=> $report_text,

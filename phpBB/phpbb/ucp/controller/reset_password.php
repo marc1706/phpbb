@@ -229,7 +229,8 @@ class reset_password
 				}
 
 				// Do not create multiple valid reset tokens
-				if (!empty($user_row['reset_token']) && (int) $user_row['reset_token_expiration'] >= time())
+				$current_time = time();
+				if (!empty($user_row['reset_token']) && (int) $user_row['reset_token_expiration'] >= $current_time)
 				{
 					return $this->helper->message($message);
 				}
@@ -253,8 +254,13 @@ class reset_password
 
 				$sql = 'UPDATE ' . $this->users_table . '
 					SET ' . $this->db->sql_build_array('UPDATE', $sql_ary) . '
-					WHERE user_id = ' . $user_row['user_id'];
+					WHERE user_id = ' . $user_row['user_id'] . '
+						AND reset_token_expiration < ' . (int) $current_time;
 				$this->db->sql_query($sql);
+				if (!$this->db->sql_affectedrows())
+				{
+					return $this->helper->message($message);
+				}
 
 				$this->email_method->set_use_queue(false);
 				$this->email_method->template('user_forgot_password', $user_row['user_lang']);

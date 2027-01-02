@@ -899,14 +899,14 @@ function compose_pm($id, $mode, $action, $user_folders = array())
 			$error[] = implode('<br />', $message_parser->warn_msg);
 		}
 
-		if ($action != 'edit' && !$preview && !$refresh && $config['flood_interval'] && !$auth->acl_get('u_ignoreflood'))
+		if ($submit && $action != 'edit' && $config['flood_interval'] && !$auth->acl_get('u_ignoreflood'))
 		{
 			// Flood check
 			$last_post_time = $user->data['user_lastpost_time'];
 
 			if ($last_post_time)
 			{
-				if ($last_post_time && ($current_time - $last_post_time) < intval($config['flood_interval']))
+				if (($current_time - $last_post_time) < intval($config['flood_interval']))
 				{
 					$error[] = $user->lang['FLOOD_ERROR'];
 				}
@@ -959,6 +959,21 @@ function compose_pm($id, $mode, $action, $user_folders = array())
 			'address_list',
 		];
 		extract($phpbb_dispatcher->trigger_event('core.ucp_pm_compose_modify_parse_after', compact($vars)));
+
+		// Update user last post time before storing the message
+		if (!count($error) && $submit && $action != 'edit' && $config['flood_interval'] && !$auth->acl_get('u_ignoreflood'))
+		{
+			$sql = 'UPDATE ' . USERS_TABLE . '
+				SET user_lastpost_time = ' . (int) $current_time . '
+				WHERE user_id = ' . (int) $user->data['user_id'] . '
+					AND user_lastpost_time <= ' . (int) ($current_time - $config['flood_interval']);
+			$db->sql_query($sql);
+
+			if (!$db->sql_affectedrows())
+			{
+				$error[] = $language->lang('FLOOD_ERROR');
+			}
+		}
 
 		// Store message, sync counters
 		if (!count($error) && $submit)

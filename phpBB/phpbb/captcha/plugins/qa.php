@@ -559,6 +559,29 @@ class qa
 	}
 
 	/**
+	 * Consume solved CAPTCHA, each CAPTCHA can only be consumed once
+	 *
+	 * @return bool True if captcha was consumed, false if it was already used
+	 */
+	public function consume(): bool
+	{
+		global $db, $user;
+
+		$sql = 'DELETE FROM ' . $this->table_qa_confirm . "
+			WHERE confirm_id = '" . $db->sql_escape($this->confirm_id) . "'
+				AND session_id = '" . $db->sql_escape($user->session_id) . "'
+				AND confirm_type = " . (int) $this->type;
+		$db->sql_query($sql);
+		$consumed = $db->sql_affectedrows() > 0;
+
+		// Clean up and leave the class usable
+		$this->reset();
+		$this->solved = false;
+
+		return $consumed;
+	}
+
+	/**
 	*  API function
 	*/
 	function is_solved()

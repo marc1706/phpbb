@@ -1480,6 +1480,32 @@ if ($submit || $preview || $refresh)
 	);
 	extract($phpbb_dispatcher->trigger_event('core.posting_modify_submission_errors', compact($vars)));
 
+	// Consume CAPTCHA before storing the post
+	if (!count($error) && $submit && isset($captcha) && $captcha->is_solved() === true)
+	{
+		/** @var \phpbb\captcha\factory $captcha_factory */
+		$captcha_factory = $phpbb_container->get('captcha.factory');
+		if (!$captcha_factory->consume($captcha))
+		{
+			$error[] = $language->lang('CONFIRM_CODE_WRONG');
+		}
+	}
+
+	// Update user last post time before storing the post
+	if (!count($error) && $submit && $mode != 'edit' && $user->data['is_registered'] && $config['flood_interval'] && !$ignore_flood)
+	{
+		$sql = 'UPDATE ' . USERS_TABLE . '
+			SET user_lastpost_time = ' . (int) $current_time . '
+			WHERE user_id = ' . (int) $user->data['user_id'] . '
+				AND user_lastpost_time <= ' . (int) ($current_time - $config['flood_interval']);
+		$db->sql_query($sql);
+
+		if (!$db->sql_affectedrows())
+		{
+			$error[] = $language->lang('FLOOD_ERROR');
+		}
+	}
+
 	// Store message, sync counters
 	if (!count($error) && $submit)
 	{
@@ -1654,11 +1680,6 @@ if ($submit || $preview || $refresh)
 				'redirect_url',
 			);
 			extract($phpbb_dispatcher->trigger_event('core.posting_modify_submit_post_after', compact($vars)));
-
-			if ($config['enable_post_confirm'] && !$user->data['is_registered'] && $captcha->is_solved() === true && ($mode == 'post' || $mode == 'reply' || $mode == 'quote'))
-			{
-				$captcha->reset();
-			}
 
 			// Handle delete mode...
 			if ($request->is_set_post('delete_permanent') || ($request->is_set_post('delete') && $post_data['post_visibility'] != ITEM_DELETED))

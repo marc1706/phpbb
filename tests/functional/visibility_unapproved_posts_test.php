@@ -115,6 +115,9 @@ class phpbb_functional_visibility_unapproved_posts_test extends phpbb_functional
 			'forum_last_post_id'		=> $this->data['posts']['Unapproved Posts Test Topic #1'],
 		], 'after creating topic #2');
 
+		// Set flood interval back to 15
+		$this->set_flood_interval(15);
+
 		$this->logout();
 	}
 
@@ -249,15 +252,6 @@ class phpbb_functional_visibility_unapproved_posts_test extends phpbb_functional
 		$crawler = self::request('GET', "viewforum.php?f={$this->data['forums']['Unapproved Posts Test #1']}&sid={$this->sid}");
 		$this->assertStringNotContainsString('Unapproved Posts Test Topic #2', $crawler->filter('html')->text());
 		$this->logout();
-	}
-
-	public function test_reset_flood_interval()
-	{
-		$this->login();
-		$this->admin_login();
-
-		// Set flood interval back to 15
-		$this->set_flood_interval(15);
 	}
 
 	protected function assert_forum_details($forum_id, $details, $additional_error_message = '')

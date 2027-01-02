@@ -115,6 +115,9 @@ class phpbb_functional_visibility_reapprove_test extends phpbb_functional_test_c
 			'forum_last_post_id'		=> $this->data['posts']['Reapprove Test Topic #1'],
 		), 'after creating topic #2');
 
+		// Set flood interval back to 15
+		$this->set_flood_interval(15);
+
 		$this->logout();
 	}
 
@@ -333,15 +336,6 @@ class phpbb_functional_visibility_reapprove_test extends phpbb_functional_test_c
 	public function test_approve_topic_again()
 	{
 		$this->test_approve_topic();
-	}
-
-	public function test_reset_flood_interval()
-	{
-		$this->login();
-		$this->admin_login();
-
-		// Set flood interval back to 15
-		$this->set_flood_interval(15);
 	}
 
 	protected function assert_forum_details($forum_id, $details, $additional_error_message = '')

@@ -115,16 +115,10 @@ class phpbb_functional_visibility_disapprove_test extends phpbb_functional_test_
 			'forum_last_post_id'		=> $this->data['posts']['Disapprove Test Topic #1'],
 		), 'after creating topic #2');
 
-		$this->logout();
-	}
-
-	public function test_reset_flood_interval()
-	{
-		$this->login();
-		$this->admin_login();
-
 		// Set flood interval back to 15
 		$this->set_flood_interval(15);
+
+		$this->logout();
 	}
 
 	public function test_disapprove_post()
